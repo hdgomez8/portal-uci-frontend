@@ -173,6 +173,7 @@ const VacacionesPage = () => {
   };
 
   // Descarga el PDF de vacaciones de la solicitud seleccionada
+  // Siempre genera el formato oficial desde Excel con el estado actual de aprobaciones
   const descargarArchivoSolicitud = async (solicitud) => {
     try {
       // Verificar que la solicitud tenga un ID
@@ -181,15 +182,12 @@ const VacacionesPage = () => {
         return;
       }
 
-      // Verificar que tenga archivo PDF
-      if (!solicitud.archivo_pdf) {
-        toast.error('No hay archivo de vacaciones disponible');
-        return;
-      }
-
       const token = localStorage.getItem('token');
       const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5555/api';
       const url = `${baseURL}/vacaciones/${solicitud.id}/descargar-pdf`;
+
+      // Mostrar mensaje de carga
+      toast.info('Generando formato oficial...', { autoClose: 2000 });
 
       const response = await fetch(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -200,7 +198,7 @@ const VacacionesPage = () => {
         console.error('Error al descargar el archivo. Respuesta:', response.status, texto);
         
         if (response.status === 404) {
-          toast.error('El archivo PDF no se encuentra en el servidor');
+          toast.error('No se pudo generar el archivo PDF');
         } else {
           toast.error('Error al descargar el archivo de vacaciones');
         }
@@ -211,14 +209,14 @@ const VacacionesPage = () => {
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = blobUrl;
-      const nombreArchivo = `vacaciones_${solicitud.id || 'solicitud'}.pdf`;
+      const nombreArchivo = `formato_vacaciones_${solicitud.id || 'solicitud'}.pdf`;
       link.download = nombreArchivo;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
 
-      toast.success('Archivo descargado correctamente');
+      toast.success('Formato oficial descargado correctamente');
     } catch (error) {
       console.error('Error al descargar archivo de vacaciones:', error);
       toast.error('Error al descargar el archivo de vacaciones');
@@ -1067,17 +1065,13 @@ const VacacionesPage = () => {
                         </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        {obtenerUrlsArchivoSolicitud(solicitud).length ? (
-                          <button
-                            onClick={() => descargarArchivoSolicitud(solicitud)}
-                            className="inline-flex items-center px-3 py-1 bg-blue-600 text-white text-xs font-medium rounded-full hover:bg-blue-700 transition-colors"
-                            title="Descargar solicitud de vacaciones"
-                          >
-                            ⬇️ Descargar
-                          </button>
-                        ) : (
-                          <span className="text-xs text-gray-400">Sin archivo</span>
-                        )}
+                        <button
+                          onClick={() => descargarArchivoSolicitud(solicitud)}
+                          className="inline-flex items-center px-3 py-1 bg-blue-600 text-white text-xs font-medium rounded-full hover:bg-blue-700 transition-colors"
+                          title="Descargar formato oficial de vacaciones"
+                        >
+                          ⬇️ Descargar Formato
+                        </button>
                       </td>
                     </tr>
                   ))}
