@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { CheckCircle, XCircle, Clock, Eye, Plus, AlertCircle, Calendar, User as UserIcon } from 'lucide-react';
 import Loader from '../../components/Loader';
-import { buildAdjuntoUrl, normalizarRutaAdjunto } from '../../services/api';
+import { buildAdjuntoUrl, normalizarRutaAdjunto, getPublicBase } from '../../services/api';
 
 const VacacionesPage = () => {
   const user = JSON.parse(localStorage.getItem("usuario") || "null");
@@ -154,10 +154,11 @@ const VacacionesPage = () => {
     return fecha.toLocaleDateString('es-ES');
   };
 
-  // Genera posibles URLs públicas del PDF asociado a una solicitud (con fallback de 'uploads/')
+  // Verifica si una solicitud tiene archivo PDF disponible
   const obtenerUrlsArchivoSolicitud = (solicitud) => {
     if (!solicitud) return [];
 
+    // Verificar si existe archivo_pdf en la solicitud
     const posiblesRutas = [
       solicitud.archivo_pdf,
       solicitud.archivo,
@@ -167,67 +168,46 @@ const VacacionesPage = () => {
       solicitud.adjunto
     ].filter((ruta) => typeof ruta === 'string' && ruta.trim().length > 0);
 
-    if (posiblesRutas.length === 0) return [];
-
-    const rutaElegida = posiblesRutas.find((ruta) => ruta.startsWith('http')) || posiblesRutas[0];
-
-    // Si ya es absoluta, solo devolverla
-    if (rutaElegida.startsWith('http')) {
-      return [rutaElegida];
-    }
-
-    const rutaNormalizada = normalizarRutaAdjunto(rutaElegida);
-    const candidatos = [
-      buildAdjuntoUrl(rutaNormalizada),
-    ];
-
-    // Fallback: probar con prefijo uploads/ si el backend sirve así
-    if (!rutaNormalizada.startsWith('uploads/')) {
-      candidatos.push(buildAdjuntoUrl(`uploads/${rutaNormalizada}`));
-    }
-
-    // Incluir la ruta original por si normalizar quitó algo necesario
-    if (rutaNormalizada !== rutaElegida) {
-      candidatos.push(buildAdjuntoUrl(rutaElegida));
-    }
-
-    // Quitar duplicados
-    return Array.from(new Set(candidatos));
+    // Retornar array con un elemento si hay archivo disponible (para compatibilidad con .length)
+    return posiblesRutas.length > 0 ? ['archivo_disponible'] : [];
   };
 
   // Descarga el PDF de vacaciones de la solicitud seleccionada
   const descargarArchivoSolicitud = async (solicitud) => {
     try {
-      const urls = obtenerUrlsArchivoSolicitud(solicitud);
-      if (!urls.length) {
+      // Verificar que la solicitud tenga un ID
+      if (!solicitud?.id) {
+        toast.error('No se puede descargar: solicitud inválida');
+        return;
+      }
+
+      // Verificar que tenga archivo PDF
+      if (!solicitud.archivo_pdf) {
         toast.error('No hay archivo de vacaciones disponible');
         return;
       }
 
       const token = localStorage.getItem('token');
-      let blob = null;
-      let ultimaRespuesta = null;
+      const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5555/api';
+      const url = `${baseURL}/vacaciones/${solicitud.id}/descargar-pdf`;
 
-      for (const url of urls) {
-        const response = await fetch(url, {
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-        });
+      const response = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
 
-        ultimaRespuesta = response;
-
-        if (response.ok) {
-          blob = await response.blob();
-          break;
+      if (!response.ok) {
+        const texto = await response.text().catch(() => '');
+        console.error('Error al descargar el archivo. Respuesta:', response.status, texto);
+        
+        if (response.status === 404) {
+          toast.error('El archivo PDF no se encuentra en el servidor');
+        } else {
+          toast.error('Error al descargar el archivo de vacaciones');
         }
+        return;
       }
 
-      if (!blob) {
-        const status = ultimaRespuesta?.status;
-        const texto = ultimaRespuesta ? await ultimaRespuesta.text().catch(() => '') : '';
-        console.error('No se pudo descargar el archivo. Última respuesta:', status, texto);
-        throw new Error('No se pudo descargar el archivo');
-      }
-
+      const blob = await response.blob();
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = blobUrl;
