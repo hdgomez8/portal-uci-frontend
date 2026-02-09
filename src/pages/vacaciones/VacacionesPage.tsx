@@ -205,18 +205,62 @@ const VacacionesPage = () => {
         return;
       }
 
+      // Obtener el Content-Type de la respuesta para determinar el tipo de archivo
+      const contentType = response.headers.get('content-type') || '';
+      const contentDisposition = response.headers.get('content-disposition') || '';
+      
+      // Intentar extraer el nombre del archivo del header Content-Disposition
+      let nombreArchivo = `formato_vacaciones_${solicitud.id || 'solicitud'}`;
+      const filenameMatch = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+      if (filenameMatch && filenameMatch[1]) {
+        nombreArchivo = filenameMatch[1].replace(/['"]/g, '');
+        // Decodificar si está codificado
+        try {
+          nombreArchivo = decodeURIComponent(nombreArchivo);
+        } catch (e) {
+          // Si falla la decodificación, usar el nombre tal cual
+        }
+      } else {
+        // Determinar extensión basado en Content-Type
+        if (contentType.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') || 
+            contentType.includes('application/vnd.ms-excel') ||
+            contentType.includes('application/excel')) {
+          nombreArchivo += '.xlsx';
+        } else if (contentType.includes('application/pdf')) {
+          nombreArchivo += '.pdf';
+        } else {
+          // Por defecto, intentar PDF
+          nombreArchivo += '.pdf';
+        }
+      }
+      
+      console.log('📥 Descargando archivo:', {
+        contentType,
+        contentDisposition,
+        nombreArchivo
+      });
+      
       const blob = await response.blob();
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = blobUrl;
-      const nombreArchivo = `formato_vacaciones_${solicitud.id || 'solicitud'}.pdf`;
       link.download = nombreArchivo;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
 
-      toast.success('Formato oficial descargado correctamente');
+      // Mensaje según el tipo de archivo
+      const esPDF = nombreArchivo.toLowerCase().endsWith('.pdf');
+      const esXLSX = nombreArchivo.toLowerCase().endsWith('.xlsx');
+      
+      if (esXLSX) {
+        toast.success('Formato oficial descargado correctamente (Excel). Ábrelo con Microsoft Excel o LibreOffice.');
+      } else if (esPDF) {
+        toast.success('Formato oficial descargado correctamente (PDF)');
+      } else {
+        toast.success('Formato oficial descargado correctamente');
+      }
     } catch (error) {
       console.error('Error al descargar archivo de vacaciones:', error);
       toast.error('Error al descargar el archivo de vacaciones');
