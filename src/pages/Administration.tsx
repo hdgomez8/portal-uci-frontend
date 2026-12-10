@@ -5,6 +5,8 @@ import { permisosSistemaService } from '../services/apiPermisos';
 import { estructuraService } from '../services/apiEstructura';
 import CreateUserEmployeeModal from '../components/CreateUserEmployeeModal';
 import PermissionDeniedAlert from '../components/PermissionDeniedAlert';
+import { useSelector } from 'react-redux';
+import type { RootState } from '../store/store';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { exportUsuariosToExcel, exportDepartamentosToExcel, exportAreasToExcel } from '../utils/excelExport';
@@ -20,6 +22,7 @@ interface Empleado {
   areas?: Area[]; // Asumimos que viene con relación many-to-many
   oficio?: string;
   email?: string;
+  estado_trabajador?: string;
 }
 
 interface User {
@@ -483,7 +486,13 @@ const CreateAreaModal: React.FC<CreateAreaModalProps> = ({ open, onClose, onCrea
 };
 
 // El componente principal con pestañas principales y sub-pestañas
+// Solo administradores pueden gestionar estructura y roles; el resto (ej. JEFE AREA) solo ve
+const esAdminUsuario = (user: any) =>
+  Boolean(user?.roles?.some((r: any) => ['ADMINISTRADOR', 'SUPERADMIN'].includes(r?.nombre)));
+
 const Administration = () => {
+  const currentUser = useSelector((state: RootState) => state.auth.user);
+  const esAdmin = esAdminUsuario(currentUser);
   // Estado para pestañas principales: 'administracion' o 'estructura'
   const [activeMainTab, setActiveMainTab] = useState<'administracion' | 'estructura'>('administracion');
   // Subpestañas para administración
@@ -539,6 +548,7 @@ const Administration = () => {
     email: '',
     rol: ''
   });
+  const [filtroEstado, setFiltroEstado] = useState<'Activo' | 'Inactivo' | 'Todos'>('Activo');
 
   useEffect(() => {
     if (activeMainTab === 'administracion') {
@@ -600,7 +610,10 @@ const Administration = () => {
       const rolMatch = !filtros.rol || 
         user.roles.some(rol => rol.nombre.toLowerCase().includes(filtros.rol.toLowerCase()));
       
-      return nombreMatch && documentoMatch && emailMatch && rolMatch;
+      const estadoUsuario = (user.empleado?.estado_trabajador || '').toLowerCase();
+      const estadoMatch = filtroEstado === 'Todos' || estadoUsuario === filtroEstado.toLowerCase();
+
+      return nombreMatch && documentoMatch && emailMatch && rolMatch && estadoMatch;
     });
   };
 
@@ -612,6 +625,7 @@ const Administration = () => {
       email: '',
       rol: ''
     });
+    setFiltroEstado('Activo');
     setPaginaActual(1);
   };
 
@@ -998,7 +1012,7 @@ const Administration = () => {
 
               {/* Filtros Responsive */}
               <div className="bg-white dark:bg-gray-800 p-3 sm:p-4 rounded-lg shadow">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                       Nombre
@@ -1058,6 +1072,23 @@ const Administration = () => {
                       className="w-full px-3 py-2 text-sm sm:text-base border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                       placeholder="Buscar por rol..."
                     />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                      Estado
+                    </label>
+                    <select
+                      value={filtroEstado}
+                      onChange={(e) => {
+                        setFiltroEstado(e.target.value as 'Activo' | 'Inactivo' | 'Todos');
+                        setPaginaActual(1);
+                      }}
+                      className="w-full px-3 py-2 text-sm sm:text-base border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="Activo">Activos</option>
+                      <option value="Inactivo">Inactivos</option>
+                      <option value="Todos">Todos</option>
+                    </select>
                   </div>
                 </div>
                 <div className="mt-4 flex justify-center sm:justify-end">
@@ -1151,11 +1182,11 @@ const Administration = () => {
                                     </td>
                                     <td className="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 w-32">
                                       <div className="flex flex-col sm:flex-row space-y-1 sm:space-y-0 sm:space-x-2">
-                                        <button onClick={() => openEditModal(user)} className="text-primary hover:text-primary/80 text-xs sm:text-sm">
+                                        <button onClick={() => openEditModal(user)} style={esAdmin ? undefined : { display: 'none' }} className="text-primary hover:text-primary/80 text-xs sm:text-sm">
                                           Editar
                                         </button>
                                         <button 
-                                          onClick={() => handleDeleteUser(user.id, user.empleado.nombres)} 
+                                          onClick={() => handleDeleteUser(user.id, user.empleado.nombres)} style={esAdmin ? undefined : { display: 'none' }} 
                                           className="text-red-600 hover:text-red-800 text-xs sm:text-sm"
                                           title="Eliminar usuario y empleado"
                                         >
@@ -1274,7 +1305,7 @@ const Administration = () => {
                     <Download className="w-4 h-4" />
                     <span>Excel</span>
                   </button>
-                  <button onClick={() => setShowCreateDepartamentoModal(true)} className="btn-primary">
+                  <button onClick={() => setShowCreateDepartamentoModal(true)} style={esAdmin ? undefined : { display: 'none' }} className="btn-primary">
                     Agregar Departamento
                   </button>
                 </div>
@@ -1306,11 +1337,11 @@ const Administration = () => {
                         <td className="px-6 py-4 whitespace-nowrap">{dep.gerente ? dep.gerente.nombres : 'Sin gerente'}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                           <div className="flex space-x-2">
-                            <button onClick={() => openEditDepartamentoModal(dep)} className="text-primary hover:text-primary/80">
+                            <button onClick={() => openEditDepartamentoModal(dep)} style={esAdmin ? undefined : { display: 'none' }} className="text-primary hover:text-primary/80">
                               Editar
                             </button>
                             <button 
-                              onClick={() => handleDeleteDepartamento(dep.id, dep.nombre)} 
+                              onClick={() => handleDeleteDepartamento(dep.id, dep.nombre)} style={esAdmin ? undefined : { display: 'none' }} 
                               className="text-red-600 hover:text-red-800"
                               title="Eliminar departamento"
                             >
@@ -1338,7 +1369,7 @@ const Administration = () => {
                     <Download className="w-4 h-4" />
                     <span>Excel</span>
                   </button>
-                  <button onClick={() => setShowCreateAreaModal(true)} className="btn-primary">
+                  <button onClick={() => setShowCreateAreaModal(true)} style={esAdmin ? undefined : { display: 'none' }} className="btn-primary">
                     Agregar Área
                   </button>
                 </div>
@@ -1372,11 +1403,11 @@ const Administration = () => {
                         <td className="px-6 py-4 whitespace-nowrap">{area.jefe?.nombres || 'N/A'}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                           <div className="flex space-x-2">
-                            <button onClick={() => openEditAreaModal(area)} className="text-primary hover:text-primary/80">
+                            <button onClick={() => openEditAreaModal(area)} style={esAdmin ? undefined : { display: 'none' }} className="text-primary hover:text-primary/80">
                               Editar
                             </button>
                             <button 
-                              onClick={() => handleDeleteArea(area.id, area.nombre)} 
+                              onClick={() => handleDeleteArea(area.id, area.nombre)} style={esAdmin ? undefined : { display: 'none' }} 
                               className="text-red-600 hover:text-red-800"
                               title="Eliminar área"
                             >
@@ -1474,6 +1505,8 @@ const Administration = () => {
 };
 
 const RolesPermisosAdmin: React.FC = () => {
+  const currentUser = useSelector((state: RootState) => state.auth.user);
+  const esAdmin = esAdminUsuario(currentUser);
   const [roles, setRoles] = useState<any[]>([]);
   const [permisos, setPermisos] = useState<any[]>([]);
   const [selectedRole, setSelectedRole] = useState<any | null>(null);
@@ -1608,7 +1641,7 @@ const RolesPermisosAdmin: React.FC = () => {
         {/* Tabla de roles */}
         <div>
           <h3 className="text-lg font-semibold mb-2 flex items-center gap-2"><Shield className="text-blue-600" /> Roles</h3>
-          <form onSubmit={handleCreateRole} className="flex gap-2 mb-2">
+          <form onSubmit={handleCreateRole} className="flex gap-2 mb-2" style={esAdmin ? undefined : { display: 'none' }}>
             <input type="text" value={nuevoRol} onChange={e => setNuevoRol(e.target.value)} placeholder="Nuevo rol" className="input" />
             <button type="submit" className="btn-primary">Crear</button>
           </form>
@@ -1634,8 +1667,8 @@ const RolesPermisosAdmin: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-4 py-2 flex gap-2">
-                    <button onClick={() => openEditRolModal(rol)} className="text-blue-600" title="Editar"><Edit className="w-5 h-5" /></button>
-                    <button onClick={() => handleDeleteRole(rol.id)} className="text-red-600" title="Eliminar"><Trash2 className="w-5 h-5" /></button>
+                    <button onClick={() => openEditRolModal(rol)} style={esAdmin ? undefined : { display: 'none' }} className="text-blue-600" title="Editar"><Edit className="w-5 h-5" /></button>
+                    <button onClick={() => handleDeleteRole(rol.id)} style={esAdmin ? undefined : { display: 'none' }} className="text-red-600" title="Eliminar"><Trash2 className="w-5 h-5" /></button>
                   </td>
                 </tr>
               ))}
@@ -1701,7 +1734,7 @@ const RolesPermisosAdmin: React.FC = () => {
                   )}
                 </div>
               </div>
-              <button onClick={() => openEditRolModal(selectedRole)} className="btn-primary mt-2 flex items-center gap-2"><Edit className="w-4 h-4" /> Editar rol</button>
+              <button onClick={() => openEditRolModal(selectedRole)} style={esAdmin ? undefined : { display: 'none' }} className="btn-primary mt-2 flex items-center gap-2"><Edit className="w-4 h-4" /> Editar rol</button>
             </div>
           ) : (
             <div className="bg-white p-6 rounded-lg shadow-lg text-gray-400 text-center">
@@ -1714,7 +1747,7 @@ const RolesPermisosAdmin: React.FC = () => {
       {/* Panel de gestión de permisos */}
       <div className="mt-8">
         <h3 className="text-lg font-semibold mb-2 flex items-center gap-2"><Shield className="text-green-600" /> Permisos</h3>
-        <form onSubmit={handleCreatePermiso} className="flex gap-2 mb-4">
+        <form onSubmit={handleCreatePermiso} className="flex gap-2 mb-4" style={esAdmin ? undefined : { display: 'none' }}>
           <input type="text" value={nuevoPermiso} onChange={e => setNuevoPermiso(e.target.value)} placeholder="Nuevo permiso" className="input" />
           <button type="submit" className="btn-primary flex items-center gap-1"><PlusCircle className="w-4 h-4" />Crear Permiso</button>
         </form>
@@ -1732,7 +1765,7 @@ const RolesPermisosAdmin: React.FC = () => {
           {permisos.filter(p => p.nombre.toLowerCase().includes(searchPermiso.toLowerCase())).map((permiso) => (
             <span key={permiso.id} className="px-3 py-1 rounded-full bg-green-100 text-green-700 text-xs font-semibold border border-green-200 flex items-center gap-2">
               {permiso.nombre}
-              <button onClick={() => handleDeletePermiso(permiso.id)} className="text-red-600 ml-1" title="Eliminar"><Trash2 className="w-4 h-4" /></button>
+              <button onClick={() => handleDeletePermiso(permiso.id)} style={esAdmin ? undefined : { display: 'none' }} className="text-red-600 ml-1" title="Eliminar"><Trash2 className="w-4 h-4" /></button>
             </span>
           ))}
           {permisos.length === 0 && <span className="text-gray-400">No hay permisos registrados</span>}

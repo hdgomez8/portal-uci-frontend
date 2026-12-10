@@ -32,7 +32,7 @@ export const permisosSistemaService = {
 // SOLICITUDES DE PERMISOS (Permisos de empleados)
 export const obtenerPermisos = async () => {
     try {
-        const response = await axios.get(`${API_URL}/solicitudes`);
+        const response = await api.get(`/solicitudes`);
         return response.data;
     } catch (error) {
         console.error("Error al obtener solicitudes:", error);
@@ -72,7 +72,7 @@ export const crearPermiso = async (permiso: any, archivos: File[]) => {
 
 export const obtenerPermisosPorEmpleado = async (empleado_id: string | number) => {
     try {
-        const response = await axios.get(`${API_URL}/solicitudes/empleado/${empleado_id}`);
+        const response = await api.get(`/solicitudes/empleado/${empleado_id}`);
         return response.data;
     } catch (error) {
         console.error('Error al obtener solicitudes del empleado:', error);
@@ -82,7 +82,7 @@ export const obtenerPermisosPorEmpleado = async (empleado_id: string | number) =
 
 export const obtenerEmpleadosPorJefe = async (jefe_id: string | number) => {
     try {
-        const response = await axios.get(`${API_URL}/empleados/jefe/${jefe_id}`);
+        const response = await api.get(`/empleados/jefe/${jefe_id}`);
         return response.data;
     } catch (error) {
         console.error('Error al obtener empleados del jefe:', error);
@@ -92,7 +92,7 @@ export const obtenerEmpleadosPorJefe = async (jefe_id: string | number) => {
 
 export const obtenerPermisosPorJefe = async (jefe_id: string | number) => {
     try {
-        const response = await axios.get(`${API_URL}/solicitudes/jefe/${jefe_id}`);
+        const response = await api.get(`/solicitudes/jefe/${jefe_id}`);
         return response.data;
     } catch (error) {
         console.error('Error al obtener permisos del jefe:', error);
@@ -102,7 +102,7 @@ export const obtenerPermisosPorJefe = async (jefe_id: string | number) => {
 
 export const actualizarEstadoPermiso = async (solicitud_id: string | number, estado: string, motivo?: string) => {
     try {
-        const response = await axios.put(`${API_URL}/solicitudes/${solicitud_id}/estado`, {
+        const response = await api.put(`/solicitudes/${solicitud_id}/estado`, {
             estado,
             motivo,
             visto_bueno_por: JSON.parse(localStorage.getItem("usuario") || "{}")?.empleado?.nombres || 'Jefe de Área'
