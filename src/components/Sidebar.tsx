@@ -74,9 +74,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, onToggleCollapse,
 
       {/* Sidebar */}
       <div className={`
-        fixed top-0 left-0 h-full bg-white dark:bg-gray-900 
-        shadow-lg transition-all duration-300 ease-in-out z-50
-        lg:translate-x-0 lg:static lg:inset-0
+        fixed top-0 left-0 h-screen flex flex-col bg-white dark:bg-gray-900 
+        shadow-lg transition-all duration-300 ease-in-out z-50 shrink-0
+        lg:translate-x-0 lg:sticky lg:top-0
         ${isCollapsed ? 'w-20' : 'w-64'}
         ${isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
       `}>
@@ -195,7 +195,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, onToggleCollapse,
       )}
 
       <div className="p-4 border-t dark:border-gray-800">
-        <div className="flex items-center justify-between mb-4">
+        <div className={`flex items-center ${isCollapsed ? 'flex-col gap-2' : 'justify-between'}`}>
           <ThemeToggle />
           <button
             onClick={handleLogout}
