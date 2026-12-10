@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux';
 import { X, User, Building, Users, Shield } from 'lucide-react';
 import { userService } from '../services/api';
 import { estructuraService } from '../services/apiEstructura';
 import { rolesService } from '../services/apiRoles';
+import { RootState } from '../store/store';
 
 interface Departamento {
   id: number;
@@ -60,6 +62,15 @@ const CreateUserEmployeeModal: React.FC<CreateUserEmployeeModalProps> = ({
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const currentUser = useSelector((state: RootState) => state.auth.user) as any;
+  const esAdmin = Boolean(
+    currentUser?.roles?.some((r: any) => {
+      const nombre = typeof r === 'string' ? r : r?.nombre;
+      return nombre === 'ADMINISTRADOR' || nombre === 'SUPERADMIN';
+    })
+  );
+  const currentEmpleadoId = currentUser?.empleado?.id ?? currentUser?.empleado_id ?? null;
+
   // Cargar datos iniciales
   useEffect(() => {
     if (isOpen) {
@@ -77,14 +88,33 @@ const CreateUserEmployeeModal: React.FC<CreateUserEmployeeModalProps> = ({
         rolesService.getAllRoles() // Para obtener roles
       ]);
 
-      setDepartamentos(departamentosRes.data);
-      setAreas(areasRes.data);
+      let areasDisponibles: Area[] = areasRes.data;
+      let departamentosDisponibles: Departamento[] = departamentosRes.data;
+      let rolesDisponibles: Array<{id: number, nombre: string}> = rolesRes.data;
+
+      // Si no es administrador (ej. JEFE AREA), mostrar solo las áreas que dirige,
+      // sus departamentos correspondientes y ocultar roles de administrador.
+      if (!esAdmin) {
+        areasDisponibles = areasDisponibles.filter(
+          (area) => currentEmpleadoId !== null && Number(area.jefe_id) === Number(currentEmpleadoId)
+        );
+        const deptoIdsPermitidos = new Set(areasDisponibles.map((area) => area.departamento_id));
+        departamentosDisponibles = departamentosDisponibles.filter((depto) =>
+          deptoIdsPermitidos.has(depto.id)
+        );
+        rolesDisponibles = rolesDisponibles.filter(
+          (rol) => rol.nombre === 'EMPLEADO'
+        );
+      }
+
+      setDepartamentos(departamentosDisponibles);
+      setAreas(areasDisponibles);
       setEmpleados(empleadosRes.data.map((user: any) => user.empleado));
-      setRoles(rolesRes.data);
+      setRoles(rolesDisponibles);
 
       // Crear mapeo de jefes por departamento
       const jefesMap: {[key: number]: Empleado} = {};
-      departamentosRes.data.forEach((depto: Departamento) => {
+      departamentosDisponibles.forEach((depto: Departamento) => {
         if (depto.gerente_id) {
           const jefe = empleadosRes.data.find((user: any) => user.empleado?.id === depto.gerente_id);
           if (jefe) {
@@ -93,6 +123,25 @@ const CreateUserEmployeeModal: React.FC<CreateUserEmployeeModalProps> = ({
         }
       });
       setJefesDepartamento(jefesMap);
+
+      // Para jefes de área: preseleccionar rol EMPLEADO y, si solo tienen 1 departamento/área, preseleccionarlos
+      if (!esAdmin) {
+        const unicoDepto = departamentosDisponibles.length === 1 ? departamentosDisponibles[0] : null;
+        const areasDelDepto = unicoDepto
+          ? areasDisponibles.filter((a) => a.departamento_id === unicoDepto.id)
+          : [];
+        const unicaArea = areasDelDepto.length === 1 ? areasDelDepto[0] : null;
+        const jefeDepto = unicoDepto ? jefesMap[unicoDepto.id] : null;
+
+        setFormData((prev) => ({
+          ...prev,
+          rol: 'EMPLEADO',
+          departamento: unicoDepto ? String(unicoDepto.id) : prev.departamento,
+          jefe_id: jefeDepto ? String(jefeDepto.id) : prev.jefe_id,
+          area: unicaArea ? unicaArea.nombre : prev.area,
+          oficio: unicaArea ? unicaArea.nombre : prev.oficio
+        }));
+      }
     } catch (err) {
       console.error('Error cargando datos:', err);
       setError('Error al cargar los datos iniciales');

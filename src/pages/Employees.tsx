@@ -100,6 +100,7 @@ interface EmployeeFormData {
 const Employees = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'Activo' | 'Inactivo' | 'Todos'>('Activo');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -131,6 +132,14 @@ const Employees = () => {
       .toLowerCase();
 
   const filteredEmployees = employees.filter(employee => {
+    const estado = normalize(employee.estado_trabajador);
+    const matchesStatus =
+      statusFilter === 'Todos' ||
+      (statusFilter === 'Activo' && estado === 'activo') ||
+      (statusFilter === 'Inactivo' && estado === 'inactivo');
+
+    if (!matchesStatus) return false;
+
     const term = normalize(searchTerm);
     return (
       normalize(employee.nombres).includes(term) ||
@@ -208,10 +217,19 @@ const Employees = () => {
             className="input pl-10"
           />
         </div>
-        <button className="px-4 py-2 bg-gray-100 dark:bg-gray-700 rounded-lg flex items-center space-x-2 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">
-          <Filter className="w-5 h-5" />
-          <span>Filtros</span>
-        </button>
+        <div className="flex items-center space-x-2">
+          <Filter className="w-5 h-5 text-gray-500 dark:text-gray-400" />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'Activo' | 'Inactivo' | 'Todos')}
+            className="input py-2 w-auto"
+            aria-label="Filtrar empleados por estado"
+          >
+            <option value="Activo">Activos</option>
+            <option value="Inactivo">Inactivos</option>
+            <option value="Todos">Todos</option>
+          </select>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
